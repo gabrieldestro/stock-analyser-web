@@ -365,20 +365,34 @@ export class DataChart {
   _periodEndDate(label) {
     const text = String(label).trim();
 
+    // "4T2024" / "4T24"
     let match = /^(\d)T(\d{2,4})$/i.exec(text);
     if (match) {
       const quarter = Number(match[1]);
       return new Date(this._fullYear(match[2]), quarter * 3, 0);
     }
 
+    // "6M2026"
     match = /^(\d)M(\d{4})$/i.exec(text);
     if (match) {
       return new Date(Number(match[2]), Number(match[1]), 0);
     }
 
+    // "2025"
     match = /^(\d{4})$/i.exec(text);
     if (match) {
       return new Date(Number(match[1]), 12, 0);
+    }
+
+    // "abr/26", "dez/2025"
+    const MONTHS_PT = {
+      jan: 1, fev: 2, mar: 3, abr: 4, mai: 5, jun: 6,
+      jul: 7, ago: 8, set: 9, out: 10, nov: 11, dez: 12,
+    };
+    match = /^([a-záéíóú]{3})\/(\d{2,4})$/i.exec(text);
+    if (match) {
+      const month = MONTHS_PT[match[1].toLowerCase()];
+      if (month) return new Date(this._fullYear(match[2]), month, 0);
     }
 
     return null;
@@ -453,18 +467,26 @@ export class DataChart {
 
   /** @private */
   _parseCsv(text) {
-    if (!text || !text.trim()) return null;
+    if (!text || !text.trim()) { console.warn('[DataChart] CSV vazio'); return null; }
 
     const lines = text.trim().split(/\r?\n/).filter(line => line.trim());
-    if (lines.length < 2) return null;
+    if (lines.length < 2) { console.warn('[DataChart] CSV com menos de 2 linhas:', lines.length); return null; }
 
     const delimiter = lines[0].includes(';') ? ';' : ',';
     const header = lines[0].replace(/^\uFEFF/, '').split(delimiter).map(cell => cell.trim());
     const rows = lines.slice(1).map(line => line.split(delimiter).map(cell => cell.trim()));
 
-    return this._isTransposed(header, rows)
+    const transposed = this._isTransposed(header, rows);
+    console.log('[DataChart] header[0]=' + JSON.stringify(header[0]) + ' rows=' + rows.length + ' transposed=' + transposed);
+    if (transposed) {
+      const keys = rows.map(r => this._periodKey(r[0]));
+      console.log('[DataChart] periodKeys:', rows.map(r => r[0]), keys);
+    }
+    const result = transposed
       ? this._parseTransposedCsv(header, rows)
       : this._parseStandardCsv(header, rows);
+    console.log('[DataChart] parse result:', result ? ('periods=' + result.periods.length + ' metrics=' + result.metrics.length) : 'null');
+    return result;
   }
 
   /**
@@ -539,17 +561,32 @@ export class DataChart {
   _periodKey(label) {
     const text = String(label).trim();
 
+    // "4T2024" / "4T24" → trimestre
     let match = /^(\d)T(\d{2,4})$/i.exec(text);
     if (match) return this._fullYear(match[2]) * 10 + Number(match[1]);
 
+    // "1S2024" / "1S24" → semestre
     match = /^(\d)S(\d{2,4})$/i.exec(text);
     if (match) return this._fullYear(match[2]) * 10 + Number(match[1]) * 2;
 
+    // "6M2026" → mês numérico
     match = /^(\d)M(\d{4})$/i.exec(text);
     if (match) return Number(match[2]) * 10 + Math.ceil(Number(match[1]) / 3);
 
+    // "2025" → anual
     match = /^(\d{4})$/.exec(text);
     if (match) return Number(match[1]) * 10 + 4;
+
+    // "abr/26", "dez/2025" → mês por extenso em português (FIIs)
+    const MONTHS_PT = {
+      jan: 1, fev: 2, mar: 3, abr: 4, mai: 5, jun: 6,
+      jul: 7, ago: 8, set: 9, out: 10, nov: 11, dez: 12,
+    };
+    match = /^([a-záéíóú]{3})\/(\d{2,4})$/i.exec(text);
+    if (match) {
+      const month = MONTHS_PT[match[1].toLowerCase()];
+      if (month) return this._fullYear(match[2]) * 10 + Math.ceil(month / 3);
+    }
 
     return 0;
   }
