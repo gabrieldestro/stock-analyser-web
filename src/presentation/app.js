@@ -14,20 +14,22 @@
  */
 
 // ── Infrastructure ──────────────────────────────────────────────────────────
-import { LocalStorageSettings }    from '../infrastructure/LocalStorageSettings.js';
-import { GitHubReportRepository }  from '../infrastructure/GitHubReportRepository.js';
-import { MockReportRepository }    from '../infrastructure/MockReportRepository.js';
-import { OpenRouterService }        from '../infrastructure/OpenRouterService.js';
-import { B3QuoteRepository }        from '../infrastructure/B3QuoteRepository.js';
-import { YahooPriceRepository }     from '../infrastructure/YahooPriceRepository.js';
+import { LocalStorageSettings }          from '../infrastructure/LocalStorageSettings.js';
+import { LocalStorageAnalysisProgress }  from '../infrastructure/LocalStorageAnalysisProgress.js';
+import { GitHubReportRepository }        from '../infrastructure/GitHubReportRepository.js';
+import { MockReportRepository }          from '../infrastructure/MockReportRepository.js';
+import { OpenRouterService }             from '../infrastructure/OpenRouterService.js';
+import { B3QuoteRepository }             from '../infrastructure/B3QuoteRepository.js';
+import { YahooPriceRepository }          from '../infrastructure/YahooPriceRepository.js';
 
 // ── Application ──────────────────────────────────────────────────────────────
-import { ListReportsUseCase }       from '../application/ListReportsUseCase.js';
-import { GetReportDetailsUseCase }  from '../application/GetReportDetailsUseCase.js';
-import { AskAIUseCase }             from '../application/AskAIUseCase.js';
-import { ManageSettingsUseCase }    from '../application/ManageSettingsUseCase.js';
-import { GetQuoteUseCase }           from '../application/GetQuoteUseCase.js';
-import { GetPriceHistoryUseCase }    from '../application/GetPriceHistoryUseCase.js';
+import { ListReportsUseCase }            from '../application/ListReportsUseCase.js';
+import { GetReportDetailsUseCase }       from '../application/GetReportDetailsUseCase.js';
+import { AskAIUseCase }                  from '../application/AskAIUseCase.js';
+import { ManageSettingsUseCase }         from '../application/ManageSettingsUseCase.js';
+import { ManageAnalysisProgressUseCase } from '../application/ManageAnalysisProgressUseCase.js';
+import { GetQuoteUseCase }               from '../application/GetQuoteUseCase.js';
+import { GetPriceHistoryUseCase }        from '../application/GetPriceHistoryUseCase.js';
 
 // ── Presentation ─────────────────────────────────────────────────────────────
 import { Sidebar }         from './components/Sidebar.js';
@@ -39,13 +41,16 @@ import { DataChart }        from './components/DataChart.js';
 
 // ── App State ─────────────────────────────────────────────────────────────────
 const state = {
-  currentReport: null,   // Report entity currently displayed
+  currentReport: null,        // Report entity currently displayed
+  currentHistoryStatus: null, // Period analysis progress for currentReport
   isMockMode: new URLSearchParams(window.location.search).get('mock') === 'true',
 };
 
 // ── Infrastructure instances ──────────────────────────────────────────────────
 const settingsStorage    = new LocalStorageSettings();
 const manageSettingsUC   = new ManageSettingsUseCase(settingsStorage);
+const progressStorage    = new LocalStorageAnalysisProgress();
+const analysisProgressUC = new ManageAnalysisProgressUseCase(progressStorage);
 
 // ── Presentation instances ────────────────────────────────────────────────────
 const sidebar        = new Sidebar();
@@ -60,6 +65,32 @@ markdownViewer.onTabChange((tabId) => {
   }
 });
 
+// Wire per-period checkbox & "mark all" actions in Análise Histórica
+markdownViewer.onTogglePeriod((periodId, analyzed) => {
+  if (!state.currentReport || !state.currentHistoryStatus) return;
+  const updated = analysisProgressUC.togglePeriod(
+    state.currentReport.id,
+    periodId,
+    analyzed,
+    state.currentHistoryStatus.periods,
+  );
+  state.currentHistoryStatus = updated;
+  markdownViewer.updateHistoryStatus(updated);
+  sidebar.setAssetStatus(state.currentReport.id, updated);
+});
+
+markdownViewer.onMarkAllPeriods((analyzed) => {
+  if (!state.currentReport || !state.currentHistoryStatus) return;
+  const updated = analysisProgressUC.markAll(
+    state.currentReport.id,
+    state.currentHistoryStatus.periods,
+    analyzed,
+  );
+  state.currentHistoryStatus = updated;
+  markdownViewer.updateHistoryStatus(updated);
+  sidebar.setAssetStatus(state.currentReport.id, updated);
+});
+
 // ── Quote (TradingView B3 scanner — no token required) ───────────────────────
 const getQuoteUC = new GetQuoteUseCase(new B3QuoteRepository());
 
@@ -68,6 +99,7 @@ const getPriceHistoryUC = new GetPriceHistoryUseCase(new YahooPriceRepository())
 
 // Guards async price loads so a stale request cannot overwrite a newer asset.
 let reportRequestId = 0;
+let progressScanId = 0;
 
 // Chat / AI (lazy-initialised after settings are known)
 let askAIUseCase = null;
@@ -143,11 +175,26 @@ async function initRepository(settings) {
 }
 
 async function loadReportsList(reportRepository) {
+  const scanId = ++progressScanId;
+  sidebar.clearStatuses();
   sidebar.showLoading();
   try {
     const listUC  = new ListReportsUseCase(reportRepository);
     const reports = await listUC.execute();
     sidebar.render(reports);
+
+    // Hydrate cached statuses immediately & scan uncached history files in background
+    sidebar.setScanning(true);
+    analysisProgressUC.scanReports(reports, reportRepository, {
+      concurrency: 5,
+      onAssetStatus: (id, status) => {
+        if (scanId !== progressScanId) return;
+        sidebar.setAssetStatus(id, status);
+      },
+      isCancelled: () => scanId !== progressScanId,
+    }).finally(() => {
+      if (scanId === progressScanId) sidebar.setScanning(false);
+    });
   } catch (err) {
     console.error('[app] Erro ao listar relatórios:', err);
     sidebar.showError(err.message || 'Falha ao carregar relatórios.');
@@ -161,6 +208,7 @@ async function loadReport(reportSummary, reportRepository) {
   dataChart.clear();
   quotePanel.clear();
   state.currentReport = null;
+  state.currentHistoryStatus = null;
 
   try {
     const detailsUC = new GetReportDetailsUseCase(reportRepository);
@@ -175,8 +223,16 @@ async function loadReport(reportSummary, reportRepository) {
     // Update the sidebar label with the full asset name
     if (report.name) sidebar.updateAssetName(report.id, report.name);
 
+    // Sync historical periods & analysis progress
+    const historyStatus = analysisProgressUC.syncAssetFromMarkdown(
+      report,
+      report.content?.history || '',
+    );
+    state.currentHistoryStatus = historyStatus;
+    sidebar.setAssetStatus(report.id, historyStatus);
+
     // Tabs (summary / history / data markdown)
-    markdownViewer.render(report);
+    markdownViewer.render(report, historyStatus);
 
     // Data tab chart + tables
     dataChart.render(report.csv);

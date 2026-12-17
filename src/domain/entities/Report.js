@@ -27,6 +27,7 @@ export class Report {
     ticker = null,
     category = 'outros',
     files = {},
+    historySha = null,
     content = null,
     csv = null,
     path,
@@ -39,6 +40,7 @@ export class Report {
     this.ticker = ticker;
     this.category = category;
     this.files = files;
+    this.historySha = historySha;
     this.content = content;
     this.csv = csv;
     this.path = path;

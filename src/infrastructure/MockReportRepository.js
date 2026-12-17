@@ -28,11 +28,17 @@ export class MockReportRepository extends ReportRepository {
       ...summary,
       content: {
         summary: report.content,
-        history: report.content,
+        history: report.history || report.content,
         data: report.content,
       },
       csv: { historical: '', additional: '' },
     });
+  }
+
+  async getReportHistory(report) {
+    await this._delay(100);
+    const found = this._reports.find(r => r.id === report.id);
+    return found?.history || found?.content || '';
   }
 
   /** @private */
@@ -47,7 +53,8 @@ export class MockReportRepository extends ReportRepository {
       name: report.title.replace(/\s*\([^)]*\)\s*$/, ''),
       category: /11$/.test(ticker) ? 'fiis' : 'acoes',
       path: report.id,
-      files: {},
+      files: { history: `${report.id}#history` },
+      historySha: `mock-${report.updatedAt}`,
       size: report.content.length,
       updatedAt: report.updatedAt,
       content: null,
@@ -69,6 +76,26 @@ export class MockReportRepository extends ReportRepository {
         id: 'relatorios/WEGE3.md',
         title: 'WEG S.A. (WEGE3)',
         updatedAt: '2026-10-15T10:00:00Z',
+        history: `## Análise do 3T26 e 9M26
+
+### Avaliação da Qualidade do Ativo
+Crescimento sólido de receita (+15,2% a/a) com margem EBITDA em 22,1% e ROIC acima de 33%.
+
+## Análise do 2T26 e 6M26
+
+### Avaliação da Qualidade do Ativo
+Expansão consistente em GTD e motores industriais no mercado externo.
+
+## Análise do 1T26
+
+### Avaliação da Qualidade do Ativo
+Início de ano resiliente com forte geração de caixa operacional.
+
+## Análise do 4T25 e Ano de 2025
+
+### Avaliação da Qualidade do Ativo
+Fechamento de 2025 com recorde de receita e caixa líquido ampliado.
+`,
         content: `# WEG S.A. — WEGE3
 > **Análise atualizada:** Outubro 2026 · **Setor:** Bens de Capital · **Segmento:** Novo Mercado
 
@@ -128,6 +155,21 @@ WEG é um ativo de **altíssima qualidade** com histórico excepcional. O princi
         id: 'relatorios/VALE3.md',
         title: 'Vale S.A. (VALE3)',
         updatedAt: '2026-10-10T14:00:00Z',
+        history: `## Análise do 3T2026
+
+### Avaliação da Qualidade do Ativo
+Produção robusta de minério de ferro com redução de custo C1 e forte geração de caixa livre.
+
+## Análise do 2T26
+
+### Avaliação da Qualidade do Ativo
+Volumes estáveis em Carajás e remuneração atrativa via dividendos e recompras.
+
+## Análise do 4T25 e Ano de 2025
+
+### Avaliação da Qualidade do Ativo
+Encerramento de 2025 com disciplina de capital e alavancagem controlada.
+`,
         content: `# Vale S.A. — VALE3
 > **Análise atualizada:** Outubro 2026 · **Setor:** Mineração · **Segmento:** Novo Mercado
 
@@ -188,6 +230,16 @@ Vale negocia com desconto versus pares globais, principalmente pelo risco Brasil
         id: 'relatorios/MXRF11.md',
         title: 'Maxi Renda FII (MXRF11)',
         updatedAt: '2026-10-05T09:30:00Z',
+        history: `## Data: Outubro/2026 (Relatório Gerencial)
+
+### Resumo do Mês
+Distribuição de R$ 0,10/cota com carteira adimplente e alocação equilibrada em CRIs IPCA+ e CDI+.
+
+## Data: Setembro/2026 (Relatório Gerencial)
+
+### Resumo do Mês
+Manutenção do rendimento mensal e boa reserva acumulada.
+`,
         content: `# Maxi Renda — MXRF11
 > **Análise atualizada:** Outubro 2026 · **Tipo:** FII de Papel (CRI) · **Gestora:** XP Asset
 
@@ -253,6 +305,16 @@ MXRF11 é uma opção sólida para investidores que buscam **renda passiva** men
         id: 'relatorios/HGLG11.md',
         title: 'CSHG Logística FII (HGLG11)',
         updatedAt: '2026-09-28T16:00:00Z',
+        history: `## Data: Setembro/2026 (Relatório Gerencial)
+
+### Resumo do Mês
+Vacância controlada em 5,2% e novas locações em galpões AAA no estado de SP.
+
+## Data: Abril/2026 (Relatório Gerencial)
+
+### Resumo do Mês
+Reajuste positivo de contratos típicos e reciclagem de portfólio.
+`,
         content: `# CSHG Logística — HGLG11
 > **Análise atualizada:** Setembro 2026 · **Tipo:** FII de Tijolo (Logística) · **Gestora:** Credit Suisse Hedging-Griffo
 

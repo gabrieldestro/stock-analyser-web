@@ -1020,6 +1020,343 @@ label {
   color: var(--accent);
 }
 
+/* ---- Sidebar status filter (Todos / Pendentes / Analisados) ---- */
+.sidebar-status-filter {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.status-filter-btn {
+  flex: 1;
+  min-height: 32px;
+  padding: 0 6px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  transition: background var(--transition), color var(--transition), border-color var(--transition);
+}
+
+.status-filter-btn:hover { color: var(--text); }
+
+.status-filter-btn.active {
+  background: rgba(88, 166, 255, 0.15);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.status-filter-btn[data-status="pending"].active {
+  background: rgba(210, 153, 34, 0.16);
+  border-color: var(--warning);
+  color: var(--warning);
+}
+
+.status-filter-btn[data-status="analyzed"].active {
+  background: rgba(63, 185, 80, 0.16);
+  border-color: var(--success);
+  color: var(--success);
+}
+
+.filter-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: rgba(210, 153, 34, 0.22);
+  color: var(--warning);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* ---- Sidebar report item status ---- */
+.report-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.report-status-pill {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 10px;
+  line-height: 1.5;
+}
+
+.report-status-pill.pending {
+  background: rgba(210, 153, 34, 0.16);
+  color: var(--warning);
+  border: 1px solid rgba(210, 153, 34, 0.35);
+}
+
+.report-status-pill.done {
+  background: rgba(63, 185, 80, 0.16);
+  color: var(--success);
+  border: 1px solid rgba(63, 185, 80, 0.35);
+}
+
+/* ---- Tab badge ---- */
+.tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.tab-badge-pending {
+  background: rgba(210, 153, 34, 0.2);
+  color: var(--warning);
+}
+
+.tab-badge-done {
+  background: rgba(63, 185, 80, 0.2);
+  color: var(--success);
+}
+
+/* ---- History Toolbar & Per-Period Checkboxes ---- */
+.history-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 28px;
+  max-width: 900px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(22, 27, 34, 0.6);
+}
+
+.history-toolbar-info {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.history-progress-text strong {
+  color: var(--text);
+}
+
+.history-pending-highlight {
+  color: var(--warning);
+  font-weight: 600;
+}
+
+.history-progress-done {
+  color: var(--success);
+  font-weight: 600;
+}
+
+.history-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.history-filter-group {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.history-filter-btn {
+  min-height: 36px;
+  padding: 0 12px;
+  background: var(--bg);
+  border: none;
+  border-right: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--transition), color var(--transition);
+}
+
+.history-filter-btn:last-child { border-right: none; }
+.history-filter-btn:hover { color: var(--text); }
+
+.history-filter-btn.active {
+  background: rgba(88, 166, 255, 0.15);
+  color: var(--accent);
+}
+
+.btn-mark-all {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: var(--radius);
+  border: 1px solid rgba(63, 185, 80, 0.45);
+  background: rgba(63, 185, 80, 0.14);
+  color: var(--success);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--transition), border-color var(--transition);
+}
+
+.btn-mark-all:hover {
+  background: rgba(63, 185, 80, 0.24);
+  border-color: var(--success);
+}
+
+.btn-mark-all-undo {
+  border-color: var(--border);
+  background: var(--surface-2);
+  color: var(--text-muted);
+}
+
+.btn-mark-all-undo:hover {
+  background: var(--border);
+  color: var(--text);
+  border-color: var(--text-muted);
+}
+
+/* Period sections inside Análise Histórica */
+.period-section {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 16px 20px 20px;
+  margin-bottom: 20px;
+  background: rgba(22, 27, 34, 0.45);
+  transition: border-color var(--transition), background var(--transition);
+}
+
+.period-section.analyzed {
+  border-color: rgba(63, 185, 80, 0.35);
+  background: rgba(63, 185, 80, 0.04);
+}
+
+.period-section-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.markdown-content .period-section-title {
+  margin: 0;
+  font-size: 19px;
+  color: var(--text);
+  flex: 1;
+  min-width: 180px;
+}
+
+.period-check-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  flex-shrink: 0;
+  transition: background var(--transition), border-color var(--transition), color var(--transition);
+}
+
+.period-check-label:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.period-section.analyzed .period-check-label {
+  background: rgba(63, 185, 80, 0.16);
+  border-color: rgba(63, 185, 80, 0.5);
+  color: var(--success);
+}
+
+.period-checkbox {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.period-check-box {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  border: 2px solid var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background var(--transition), border-color var(--transition);
+}
+
+.period-checkbox:focus-visible + .period-check-box {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.period-checkbox:checked + .period-check-box {
+  background: var(--success);
+  border-color: var(--success);
+}
+
+.period-checkbox:checked + .period-check-box::after {
+  content: '';
+  width: 5px;
+  height: 9px;
+  border: solid #0d1117;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg) translate(-1px, -1px);
+}
+
+.history-empty-filter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 40px 20px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-lg);
+  color: var(--success);
+  text-align: center;
+}
+
+.btn-show-all-periods {
+  min-height: 38px;
+  padding: 0 16px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.btn-show-all-periods:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 .sidebar-group-title {
   display: flex;
   align-items: center;
@@ -1228,6 +1565,14 @@ label {
 
   .markdown-content {
     padding: 16px;
+  }
+
+  .history-toolbar {
+    padding: 12px 16px;
+  }
+
+  .period-section {
+    padding: 14px;
   }
 }
 

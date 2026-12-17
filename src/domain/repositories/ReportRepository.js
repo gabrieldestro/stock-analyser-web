@@ -21,6 +21,16 @@ export class ReportRepository {
   }
 
   /**
+   * Returns only the historical analysis markdown for an asset (lightweight fetch).
+   * @param {import('../entities/Report.js').Report} report
+   * @returns {Promise<string>}
+   */
+  async getReportHistory(report) {
+    const full = await this.getReportById(report.id);
+    return full?.content?.history || '';
+  }
+
+  /**
    * Verifies that the data source is reachable and credentials are valid.
    * @returns {Promise<boolean>}
    */

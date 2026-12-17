@@ -93,7 +93,7 @@ export class GitHubReportRepository extends ReportRepository {
    */
   async getReportById(id) {
     const items = await this._collectFiles(id);
-    const files = this._pickFiles(items);
+    const { files, historySha } = this._pickFiles(items);
     const dirTicker = String(id).split('/').pop();
 
     const [summary, history, indicators, historicalCsv, additionalCsv] = await Promise.all([
@@ -115,11 +115,23 @@ export class GitHubReportRepository extends ReportRepository {
       category: ['acoes', 'fiis'].includes(relSegs[0]) ? relSegs[0] : 'outros',
       path: id,
       files,
+      historySha,
       content: { summary, history, data: indicators },
       csv: { historical: historicalCsv, additional: additionalCsv },
       size: items.reduce((sum, item) => sum + (item.size || 0), 0),
       updatedAt: null,
     });
+  }
+
+  /**
+   * Fetches only the `analise_historica_*.md` file for a report.
+   * @param {Report} report
+   * @returns {Promise<string>}
+   */
+  async getReportHistory(report) {
+    const historyPath = report?.files?.history;
+    if (!historyPath) return '';
+    return this._getRaw(historyPath);
   }
 
   /**
@@ -164,7 +176,7 @@ export class GitHubReportRepository extends ReportRepository {
 
   /** @private */
   _buildSummary(dir, items) {
-    const files = this._pickFiles(items);
+    const { files, historySha } = this._pickFiles(items);
     const relSegs = dir.slice(this.basePath.length + 1).split('/');
     const dirTicker = relSegs[relSegs.length - 1];
 
@@ -176,6 +188,7 @@ export class GitHubReportRepository extends ReportRepository {
       category: ['acoes', 'fiis'].includes(relSegs[0]) ? relSegs[0] : 'outros',
       path: dir,
       files,
+      historySha,
       size: items.reduce((sum, item) => sum + (item.size || 0), 0),
       updatedAt: null,
     });
@@ -184,19 +197,23 @@ export class GitHubReportRepository extends ReportRepository {
   /** @private */
   _pickFiles(items) {
     const files = {};
+    let historySha = null;
 
     for (const item of items) {
       if (item.type !== 'file') continue;
       const name = item.name.toLowerCase();
 
       if (/^resumo_institucional.*\.md$/.test(name)) files.summary = item.path;
-      else if (/^analise_historica.*\.md$/.test(name)) files.history = item.path;
+      else if (/^analise_historica.*\.md$/.test(name)) {
+        files.history = item.path;
+        historySha = item.sha || null;
+      }
       else if (/^indicadores.*\.md$/.test(name)) files.indicators = item.path;
       else if (/^historico_contabil.*\.csv$/.test(name)) files.historicalCsv = item.path;
       else if (/^dados_adicionais.*\.csv$/.test(name)) files.additionalCsv = item.path;
     }
 
-    return files;
+    return { files, historySha };
   }
 
   /**
