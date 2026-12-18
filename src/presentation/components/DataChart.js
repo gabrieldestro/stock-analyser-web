@@ -12,6 +12,7 @@ export class DataChart {
     this._selected = new Set();
     this._scale = 'linear';
     this._range = 'max';
+    this._zoom = null;
     this._priceByMonth = null;
     this._showPrice = true;
     this._palette = ['#58a6ff', '#3fb950', '#d29922', '#f85149', '#bc8cff', '#39c5cf', '#ff7b72', '#a5d6ff'];
@@ -38,6 +39,8 @@ export class DataChart {
     this._source = historical ? 'historical' : 'additional';
     this._data = this._sources[this._source];
     this._selected = this._pickDefaultMetrics(this._data.metrics);
+    this._range = 'max';
+    this._zoom = null;
 
     const sourceToggle = historical && additional
       ? `<div class="chart-action-group" id="chart-source">
@@ -100,6 +103,7 @@ export class DataChart {
     this._dispose();
     this._sources = null;
     this._data = null;
+    this._zoom = null;
     this._priceByMonth = null;
     this._showPrice = true;
     if (this._container) this._container.innerHTML = '';
@@ -138,6 +142,13 @@ export class DataChart {
 
     if (!this._chart) {
       this._chart = window.echarts.init(el, null, { renderer: 'canvas' });
+      this._chart.on('datazoom', () => {
+        const opt = this._chart?.getOption();
+        const dz = opt?.dataZoom?.[0];
+        if (dz && typeof dz.start === 'number' && typeof dz.end === 'number') {
+          this._zoom = { start: dz.start, end: dz.end };
+        }
+      });
     }
 
     return true;
@@ -152,6 +163,7 @@ export class DataChart {
     this._container.querySelectorAll('#chart-range button').forEach(btn => {
       btn.addEventListener('click', () => {
         this._range = btn.dataset.range;
+        this._zoom = null;
         this._container.querySelectorAll('#chart-range button').forEach(b => {
           b.classList.toggle('active', b === btn);
         });
@@ -177,6 +189,7 @@ export class DataChart {
     this._source = source;
     this._data = this._sources[source];
     this._selected = this._pickDefaultMetrics(this._data.metrics);
+    this._zoom = null;
 
     this._container.querySelectorAll('#chart-source button').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.source === source);
@@ -228,13 +241,47 @@ export class DataChart {
     });
   }
 
+  /**
+   * Filters the active dataset for plotting: when annual 4T20xx periods exist,
+   * keep only those annual periods so partial/quarterly rows do not distort the chart.
+   * Tables still render every period from the raw CSV.
+   * @private
+   */
+  _getChartData() {
+    if (!this._data) return null;
+
+    const annualIndices = [];
+    this._data.periods.forEach((label, idx) => {
+      if (/^4T\d{2,4}$/i.test(String(label).trim())) {
+        annualIndices.push(idx);
+      }
+    });
+
+    if (annualIndices.length < 2) {
+      return this._data;
+    }
+
+    return {
+      periods: annualIndices.map(i => this._data.periods[i]),
+      keys: annualIndices.map(i => this._data.keys[i]),
+      metrics: this._data.metrics.map(metric => ({
+        label: metric.label,
+        raw: annualIndices.map(i => metric.raw[i]),
+        values: annualIndices.map(i => metric.values[i]),
+      })),
+    };
+  }
+
   /** @private */
   _updateChart() {
     if (!this._chart) return;
 
-    const metrics = this._data.metrics.filter(m => this._selected.has(m.label));
+    const chartData = this._getChartData();
+    if (!chartData) return;
+
+    const metrics = chartData.metrics.filter(m => this._selected.has(m.label));
     const logScale = this._scale === 'log';
-    const priceValues = this._showPrice ? this._priceValues() : [];
+    const priceValues = this._showPrice ? this._priceValues(chartData) : [];
     const showPrice = priceValues.some(value => value != null);
 
     const series = metrics.map((metric, index) => ({
@@ -290,7 +337,8 @@ export class DataChart {
       });
     }
 
-    const start = this._rangeStart();
+    const start = this._zoom ? this._zoom.start : this._rangeStart(chartData);
+    const end   = this._zoom ? this._zoom.end   : 100;
 
     this._chart.setOption({
       backgroundColor: 'transparent',
@@ -310,17 +358,17 @@ export class DataChart {
       grid: { left: 12, right: showPrice ? 76 : 20, bottom: 64, top: 56, containLabel: true },
       xAxis: {
         type: 'category',
-        data: this._data.periods,
+        data: chartData.periods,
         axisLabel: { color: '#8b949e' },
         axisLine: { lineStyle: { color: '#30363d' } },
       },
       yAxis,
       dataZoom: [
-        { type: 'inside', start, end: 100 },
+        { type: 'inside', start, end },
         {
           type: 'slider',
           start,
-          end: 100,
+          end,
           height: 18,
           bottom: 8,
           textStyle: { color: '#8b949e' },
@@ -333,9 +381,9 @@ export class DataChart {
   }
 
   /** @private */
-  _priceValues() {
-    if (!this._priceByMonth || !this._data) return [];
-    return this._data.periods.map(label => this._priceForPeriod(label));
+  _priceValues(chartData) {
+    if (!this._priceByMonth || !chartData) return [];
+    return chartData.periods.map(label => this._priceForPeriod(label));
   }
 
   /**
@@ -416,14 +464,15 @@ export class DataChart {
   }
 
   /** @private */
-  _rangeStart() {
-    const total = this._data.periods.length;
+  _rangeStart(chartData) {
+    const data = chartData || this._data;
+    const total = data.periods.length;
     if (this._range === 'max' || total <= 1) return 0;
 
     const years = Number(this._range);
     if (!Number.isFinite(years) || years <= 0) return 0;
 
-    const keys = this._data.keys;
+    const keys = data.keys;
     const maxKey = keys[keys.length - 1];
     const minKey = maxKey - years * 10;
     const firstVisible = keys.findIndex(key => key >= minKey);
@@ -445,7 +494,8 @@ export class DataChart {
 
   /** @private */
   _tableHtml(title, parsed) {
-    const header = ['Métrica', ...parsed.periods];
+    const periodsDesc = [...parsed.periods].reverse();
+    const header = ['Métrica', ...periodsDesc];
     return `
       <details class="chart-table-block" ${title === 'Histórico contábil' ? 'open' : ''}>
         <summary>${this._esc(title)}</summary>
@@ -456,7 +506,7 @@ export class DataChart {
               ${parsed.metrics.map(metric => `
                 <tr>
                   <td>${this._esc(metric.label)}</td>
-                  ${metric.raw.map(value => `<td>${this._esc(value)}</td>`).join('')}
+                  ${[...metric.raw].reverse().map(value => `<td>${this._esc(value)}</td>`).join('')}
                 </tr>
               `).join('')}
             </tbody>
@@ -608,7 +658,8 @@ export class DataChart {
     const lower = text.toLowerCase();
     let multiplier = 1;
 
-    if (/\bbi\b|bilh/.test(lower)) multiplier = 1e9;
+    if (/\btri\b|trilh/.test(lower)) multiplier = 1e12;
+    else if (/\bbi\b|bilh/.test(lower)) multiplier = 1e9;
     else if (/\bmi\b|milh/.test(lower)) multiplier = 1e6;
     else if (/\bmil\b/.test(lower)) multiplier = 1e3;
     else if (/\bm\b/.test(lower)) multiplier = 1e6;
@@ -639,6 +690,7 @@ export class DataChart {
     if (value == null || !Number.isFinite(value)) return '—';
     const abs = Math.abs(value);
 
+    if (abs >= 1e12) return `${(value / 1e12).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} tri`;
     if (abs >= 1e9) return `${(value / 1e9).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} bi`;
     if (abs >= 1e6) return `${(value / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} mi`;
     if (abs >= 1e3) return `${(value / 1e3).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} mil`;
